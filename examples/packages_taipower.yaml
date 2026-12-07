@@ -1,0 +1,145 @@
+# Save as /config/packages/taipower.yaml
+# Enable packages in /config/configuration.yaml:
+#   homeassistant:
+#     packages: !include_dir_named packages
+#
+# Prerequisites:
+# 1. Install `taipower.jinja` via HACS / HA Marketplace (Template category) or copy to
+#    /config/custom_templates/taipower.jinja
+# 2. Replace `sensor.main_power_bimonthly_energy` below with your own bi-monthly
+#    Utility Meter sensor (created with cycle: none).
+# 3. Create two date-only Input Datetime helpers in Settings -> Devices & Services -> Helpers:
+#    - input_datetime.taipower_cycle_start     (set to 本次抄表日, e.g., 2026-10-27)
+#    - input_datetime.taipower_next_read_date  (set to 下次抄表日, e.g., 2026-12-23)
+
+template:
+  - triggers:
+      - trigger: state
+        entity_id:
+          - sensor.main_power_bimonthly_energy
+          - input_datetime.taipower_cycle_start
+          - input_datetime.taipower_next_read_date
+        not_to:
+          - unavailable
+          - unknown
+      - trigger: homeassistant
+        event: start
+      - trigger: event
+        event_type: event_template_reloaded
+    conditions:
+      - >
+        {{ has_value('sensor.main_power_bimonthly_energy')
+           and has_value('input_datetime.taipower_cycle_start')
+           and has_value('input_datetime.taipower_next_read_date') }}
+    sensor:
+      - name: "Taipower Current Rate"
+        unique_id: taipower_current_rate
+        unit_of_measurement: "TWD/kWh"
+        state_class: measurement
+        icon: mdi:currency-twd
+        state: >
+          {% from 'taipower.jinja' import macro_taipower_bill %}
+          {% set calc = macro_taipower_bill | as_function %}
+          {{ calc(
+               states('sensor.main_power_bimonthly_energy') | float(0),
+               states('input_datetime.taipower_cycle_start'),
+               states('input_datetime.taipower_next_read_date')
+             ).rate }}
+        attributes:
+          tariff_version: >
+            {% from 'taipower.jinja' import macro_taipower_bill %}
+            {% set calc = macro_taipower_bill | as_function %}
+            {{ calc(states('sensor.main_power_bimonthly_energy') | float(0), states('input_datetime.taipower_cycle_start'), states('input_datetime.taipower_next_read_date')).tariff_version }}
+          tier: >
+            {% from 'taipower.jinja' import macro_taipower_bill %}
+            {% set calc = macro_taipower_bill | as_function %}
+            {{ calc(states('sensor.main_power_bimonthly_energy') | float(0), states('input_datetime.taipower_cycle_start'), states('input_datetime.taipower_next_read_date')).tier }}
+          summer_rate: >
+            {% from 'taipower.jinja' import macro_taipower_bill %}
+            {% set calc = macro_taipower_bill | as_function %}
+            {{ calc(states('sensor.main_power_bimonthly_energy') | float(0), states('input_datetime.taipower_cycle_start'), states('input_datetime.taipower_next_read_date')).summer_rate }}
+          non_summer_rate: >
+            {% from 'taipower.jinja' import macro_taipower_bill %}
+            {% set calc = macro_taipower_bill | as_function %}
+            {{ calc(states('sensor.main_power_bimonthly_energy') | float(0), states('input_datetime.taipower_cycle_start'), states('input_datetime.taipower_next_read_date')).non_summer_rate }}
+          summer_days: >
+            {% from 'taipower.jinja' import macro_taipower_bill %}
+            {% set calc = macro_taipower_bill | as_function %}
+            {{ calc(states('sensor.main_power_bimonthly_energy') | float(0), states('input_datetime.taipower_cycle_start'), states('input_datetime.taipower_next_read_date')).summer_days }}
+          non_summer_days: >
+            {% from 'taipower.jinja' import macro_taipower_bill %}
+            {% set calc = macro_taipower_bill | as_function %}
+            {{ calc(states('sensor.main_power_bimonthly_energy') | float(0), states('input_datetime.taipower_cycle_start'), states('input_datetime.taipower_next_read_date')).non_summer_days }}
+
+      - name: "Taipower Effective Rate"
+        unique_id: taipower_effective_rate
+        unit_of_measurement: "TWD/kWh"
+        state_class: measurement
+        icon: mdi:chart-line
+        state: >
+          {% from 'taipower.jinja' import macro_taipower_bill %}
+          {% set calc = macro_taipower_bill | as_function %}
+          {{ calc(
+               states('sensor.main_power_bimonthly_energy') | float(0),
+               states('input_datetime.taipower_cycle_start'),
+               states('input_datetime.taipower_next_read_date')
+             ).effective_rate }}
+
+      - name: "Taipower Bimonthly Cost"
+        unique_id: taipower_bimonthly_cost
+        unit_of_measurement: "TWD"
+        device_class: monetary
+        icon: mdi:cash-multiple
+        state: >
+          {% from 'taipower.jinja' import macro_taipower_bill %}
+          {% set calc = macro_taipower_bill | as_function %}
+          {{ calc(
+               states('sensor.main_power_bimonthly_energy') | float(0),
+               states('input_datetime.taipower_cycle_start'),
+               states('input_datetime.taipower_next_read_date')
+             ).cost }}
+        attributes:
+          effective_rate: >
+            {% from 'taipower.jinja' import macro_taipower_bill %}
+            {% set calc = macro_taipower_bill | as_function %}
+            {{ calc(states('sensor.main_power_bimonthly_energy') | float(0), states('input_datetime.taipower_cycle_start'), states('input_datetime.taipower_next_read_date')).effective_rate }}
+          bill_with_min_charge: >
+            {% from 'taipower.jinja' import macro_taipower_bill %}
+            {% set calc = macro_taipower_bill | as_function %}
+            {{ calc(states('sensor.main_power_bimonthly_energy') | float(0), states('input_datetime.taipower_cycle_start'), states('input_datetime.taipower_next_read_date')).bill_with_min_charge }}
+          tier: >
+            {% from 'taipower.jinja' import macro_taipower_bill %}
+            {% set calc = macro_taipower_bill | as_function %}
+            {{ calc(states('sensor.main_power_bimonthly_energy') | float(0), states('input_datetime.taipower_cycle_start'), states('input_datetime.taipower_next_read_date')).tier }}
+          next_tier_kwh: >
+            {% from 'taipower.jinja' import macro_taipower_bill %}
+            {% set calc = macro_taipower_bill | as_function %}
+            {{ calc(states('sensor.main_power_bimonthly_energy') | float(0), states('input_datetime.taipower_cycle_start'), states('input_datetime.taipower_next_read_date')).next_tier_kwh }}
+          cycle_start: >
+            {% from 'taipower.jinja' import macro_taipower_bill %}
+            {% set calc = macro_taipower_bill | as_function %}
+            {{ calc(states('sensor.main_power_bimonthly_energy') | float(0), states('input_datetime.taipower_cycle_start'), states('input_datetime.taipower_next_read_date')).cycle_start }}
+          cycle_end_inclusive: >
+            {% from 'taipower.jinja' import macro_taipower_bill %}
+            {% set calc = macro_taipower_bill | as_function %}
+            {{ calc(states('sensor.main_power_bimonthly_energy') | float(0), states('input_datetime.taipower_cycle_start'), states('input_datetime.taipower_next_read_date')).cycle_end_inclusive }}
+          next_read_date: >
+            {% from 'taipower.jinja' import macro_taipower_bill %}
+            {% set calc = macro_taipower_bill | as_function %}
+            {{ calc(states('sensor.main_power_bimonthly_energy') | float(0), states('input_datetime.taipower_cycle_start'), states('input_datetime.taipower_next_read_date')).next_read_date }}
+          total_days: >
+            {% from 'taipower.jinja' import macro_taipower_bill %}
+            {% set calc = macro_taipower_bill | as_function %}
+            {{ calc(states('sensor.main_power_bimonthly_energy') | float(0), states('input_datetime.taipower_cycle_start'), states('input_datetime.taipower_next_read_date')).total_days }}
+          summer_days: >
+            {% from 'taipower.jinja' import macro_taipower_bill %}
+            {% set calc = macro_taipower_bill | as_function %}
+            {{ calc(states('sensor.main_power_bimonthly_energy') | float(0), states('input_datetime.taipower_cycle_start'), states('input_datetime.taipower_next_read_date')).summer_days }}
+          non_summer_days: >
+            {% from 'taipower.jinja' import macro_taipower_bill %}
+            {% set calc = macro_taipower_bill | as_function %}
+            {{ calc(states('sensor.main_power_bimonthly_energy') | float(0), states('input_datetime.taipower_cycle_start'), states('input_datetime.taipower_next_read_date')).non_summer_days }}
+          tariff_version: >
+            {% from 'taipower.jinja' import macro_taipower_bill %}
+            {% set calc = macro_taipower_bill | as_function %}
+            {{ calc(states('sensor.main_power_bimonthly_energy') | float(0), states('input_datetime.taipower_cycle_start'), states('input_datetime.taipower_next_read_date')).tariff_version }}

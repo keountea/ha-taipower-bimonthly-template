@@ -1,0 +1,228 @@
+blueprint:
+  name: "Taipower Bi-Monthly Meter Reset, Rollover & Bill Archive"
+  description: >
+    Automatically archives your completed Taipower billing cycle (optional cost,
+    kWh, and billing period helpers), resets your bi-monthly utility meter to 0,
+    and advances cycle start & next meter-reading date helpers on your scheduled
+    下次抄表日 (with an optional Home Assistant start safety net in case HA was
+    restarting at midnight). Requires `taipower.jinja` installed in
+    `/config/custom_templates/`.
+  domain: automation
+  source_url: https://github.com/YOUR_GITHUB_USERNAME/ha-taipower-bimonthly-template/blob/main/blueprints/automation/taipower_cycle_reset.yaml
+  homeassistant:
+    min_version: "2024.11.0"
+  input:
+    required_entities:
+      name: Required Entities
+      icon: mdi:meter-electric-outline
+      input:
+        energy_meter:
+          name: Bi-monthly Utility Meter Sensor
+          description: Your `utility_meter` sensor (with `cycle: none`) tracking cumulative bi-monthly kWh.
+          selector:
+            entity:
+              domain: sensor
+              device_class: energy
+        cycle_start_helper:
+          name: Cycle Start Date Helper
+          description: Date-only `input_datetime` storing the current cycle's start date (本次抄表日).
+          selector:
+            entity:
+              domain: input_datetime
+        next_read_helper:
+          name: Next Meter Read Date Helper
+          description: Date-only `input_datetime` storing the next scheduled meter reading date (下次抄表日).
+          selector:
+            entity:
+              domain: input_datetime
+    archive_helpers:
+      name: Optional Cycle Archive Helpers
+      icon: mdi:history
+      collapsed: true
+      description: Leave any field blank to skip archiving that item.
+      input:
+        cost_sensor:
+          name: Taipower Bimonthly Cost Sensor
+          description: The `sensor.taipower_bimonthly_cost` sensor created from `taipower.jinja`.
+          default: ""
+          selector:
+            entity:
+              domain: sensor
+        archive_cost_helper:
+          name: Archive Last Cycle Cost (`input_number`)
+          description: Optional `input_number` helper to store the completed cycle's monitored cost.
+          default: ""
+          selector:
+            entity:
+              domain: input_number
+        archive_min_charge:
+          name: Apply NT$200 Minimum Charge Floor When Archiving
+          description: If enabled, archives `bill_with_min_charge` (NT$200 minimum) when available instead of raw progressive cost.
+          default: true
+          selector:
+            boolean: {}
+        archive_kwh_helper:
+          name: Archive Last Cycle kWh (`input_number`)
+          description: Optional `input_number` helper to store the completed cycle's monitored kWh.
+          default: ""
+          selector:
+            entity:
+              domain: input_number
+        archive_period_helper:
+          name: Archive Last Billing Period (`input_text`)
+          description: Optional `input_text` helper to store the completed inclusive date range (`YYYY-MM-DD ~ YYYY-MM-DD`).
+          default: ""
+          selector:
+            entity:
+              domain: input_text
+    rollover_settings:
+      name: Rollover Prediction Settings
+      icon: mdi:calendar-refresh
+      collapsed: true
+      input:
+        rollover_mode:
+          name: Next Meter Read Prediction Mode
+          description: >
+            `weekdays` advances N Mon-Fri working days (Taipower's standard 22 rounds/month = 44 weekdays).
+            `calendar` adds +2 calendar months. You can always override `next_read_helper` manually in UI
+            when your bill's official 下次抄表日 arrives.
+          default: weekdays
+          selector:
+            select:
+              options:
+                - label: Working-day rounds (Mon-Fri weekdays)
+                  value: weekdays
+                - label: Calendar (+2 months)
+                  value: calendar
+        cycle_weekdays:
+          name: Weekdays per Bi-Monthly Cycle
+          description: Used when Prediction Mode is `weekdays` (typically 44 for 22 rounds/month).
+          default: 44
+          selector:
+            number:
+              min: 35
+              max: 50
+              step: 1
+              mode: box
+              unit_of_measurement: days
+        dec_anchor_day:
+          name: December Year-End Snap-Back Day (Optional)
+          description: >
+            For even-month routes whose Oct->Dec cycle snaps back early for Taipower's year-end close
+            (e.g., 23 for Dec 23). Set to 0 to disable.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 31
+              step: 1
+              mode: box
+        reset_time:
+          name: Daily Check Time
+          description: Time of day to run the rollover check on 下次抄表日.
+          default: "00:00:00"
+          selector:
+            time: {}
+        startup_safety_net:
+          name: Run Safety Check on Home Assistant Start
+          description: Also check on HA startup so a midnight reboot/outage cannot skip resetting the cycle.
+          default: true
+          selector:
+            boolean: {}
+
+mode: single
+
+variables:
+  v_energy_meter: !input energy_meter
+  v_cycle_start: !input cycle_start_helper
+  v_next_read: !input next_read_helper
+  v_cost_sensor: !input cost_sensor
+  v_archive_cost: !input archive_cost_helper
+  v_archive_min_charge: !input archive_min_charge
+  v_archive_kwh: !input archive_kwh_helper
+  v_archive_period: !input archive_period_helper
+  v_rollover_mode: !input rollover_mode
+  v_cycle_weekdays: !input cycle_weekdays
+  v_dec_anchor_day: !input dec_anchor_day
+
+triggers:
+  - trigger: time
+    at: !input reset_time
+  - trigger: homeassistant
+    event: start
+    enabled: !input startup_safety_net
+
+conditions:
+  - >
+    {{ has_value(v_cycle_start)
+       and has_value(v_next_read)
+       and now().date().isoformat() >= states(v_next_read) }}
+
+actions:
+  - alias: Capture completed cycle dates and predict next meter read date
+    variables:
+      old_start: "{{ states(v_cycle_start) }}"
+      old_next_read: "{{ states(v_next_read) }}"
+      period_end: "{{ (strptime(states(v_next_read), '%Y-%m-%d').date() - timedelta(days=1)).isoformat() }}"
+      predicted_next_read: >
+        {% from 'taipower.jinja' import macro_taipower_next_read %}
+        {% set next_fn = macro_taipower_next_read | as_function %}
+        {% set dec_day = (v_dec_anchor_day | int) if (v_dec_anchor_day | int) > 0 else none %}
+        {{ next_fn(states(v_next_read), v_cycle_weekdays | int(44), dec_day, v_rollover_mode) }}
+
+  - if:
+      - "{{ v_cost_sensor | string | length > 0 and v_archive_cost | string | length > 0 }}"
+    then:
+      - alias: Archive completed cycle monitored cost
+        action: input_number.set_value
+        target:
+          entity_id: "{{ v_archive_cost }}"
+        data:
+          value: >
+            {% set raw = states(v_cost_sensor) | float(0) %}
+            {% if v_archive_min_charge %}
+              {{ state_attr(v_cost_sensor, 'bill_with_min_charge') | float(raw) | round(2) }}
+            {% else %}
+              {{ raw | round(2) }}
+            {% endif %}
+
+  - if:
+      - "{{ v_archive_kwh | string | length > 0 }}"
+    then:
+      - alias: Archive completed cycle monitored kWh
+        action: input_number.set_value
+        target:
+          entity_id: "{{ v_archive_kwh }}"
+        data:
+          value: "{{ states(v_energy_meter) | float(0) | round(3) }}"
+
+  - if:
+      - "{{ v_archive_period | string | length > 0 }}"
+    then:
+      - alias: Archive completed inclusive billing period
+        action: input_text.set_value
+        target:
+          entity_id: "{{ v_archive_period }}"
+        data:
+          value: "{{ old_start }} ~ {{ period_end }}"
+
+  - alias: Reset bi-monthly utility meter to 0
+    action: utility_meter.calibrate
+    target:
+      entity_id: !input energy_meter
+    data:
+      value: 0
+
+  - alias: Advance Next Meter Read Date first (keeps next_read > cycle_start atomically)
+    action: input_datetime.set_datetime
+    target:
+      entity_id: !input next_read_helper
+    data:
+      date: "{{ predicted_next_read }}"
+
+  - alias: Advance Cycle Start Date to completed meter read date
+    action: input_datetime.set_datetime
+    target:
+      entity_id: !input cycle_start_helper
+    data:
+      date: "{{ old_next_read }}"

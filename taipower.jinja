@@ -1,0 +1,148 @@
+{#
+  Taipower Residential Non-TOU (表燈住商・住宅用非時間電價) Bi-Monthly Billing Macro
+  Official Rates Effective: 2025-10-01 (114/10/1) — Residential rates confirmed frozen Dec 2026
+  Minimum Charge (底度費): NT$100/mo = NT$200/2mo (Effective 2025-09-01)
+
+  Features:
+  - Dynamic 6-tier progressive calculation (no hardcoded cumulative bases, zero rounding drift)
+  - Exact official cross-season (June 1 – Sept 30) day-ratio proration across any cycle dates
+  - Cycle-blended marginal rate (strict `<` right-hand derivative) for HA Energy Dashboard
+  - Pure & event-driven (zero `now()` calls -> zero 1-minute template polling)
+  - Generalized rollover prediction: 44 Mon-Fri weekdays (default), optional Dec year-end snap-back,
+    or +2 calendar months — always overridable via your bill's official 下次抄表日 helper.
+
+  After editing this file manually, reload in Home Assistant with zero restart:
+    1) homeassistant.reload_custom_templates
+    2) template.reload
+#}
+
+{% macro macro_taipower_next_read(start_str, weekdays=44, dec_anchor_day=none, mode='weekdays', returns=none) -%}
+  {%- set s_dt = strptime(start_str, '%Y-%m-%d').date() -%}
+  {%- if mode == 'calendar' -%}
+    {%- set e_m = ((s_dt.month - 1 + 2) % 12) + 1 -%}
+    {%- set e_y = s_dt.year + ((s_dt.month - 1 + 2) // 12) -%}
+    {%- set nm_m = 1 if e_m == 12 else e_m + 1 -%}
+    {%- set nm_y = e_y + (1 if e_m == 12 else 0) -%}
+    {%- set max_d = (strptime('%04d-%02d-01' | format(nm_y, nm_m), '%Y-%m-%d').date() - timedelta(days=1)).day -%}
+    {%- set e_dt = strptime('%04d-%02d-%02d' | format(e_y, e_m, [s_dt.day, max_d] | min), '%Y-%m-%d').date() -%}
+    {%- do returns(e_dt.isoformat()) -%}
+  {%- elif dec_anchor_day is number and (dec_anchor_day | int) >= 1 and (dec_anchor_day | int) <= 31 and s_dt.month == 10 -%}
+    {%- set ns = namespace(d=strptime('%04d-12-%02d' | format(s_dt.year, dec_anchor_day | int), '%Y-%m-%d').date()) -%}
+    {%- if ns.d.weekday() == 5 -%}
+      {%- set ns.d = ns.d - timedelta(days=1) -%}
+    {%- elif ns.d.weekday() == 6 -%}
+      {%- set ns.d = ns.d + timedelta(days=1) -%}
+    {%- endif -%}
+    {%- do returns(ns.d.isoformat()) -%}
+  {%- else -%}
+    {%- set wd = [weekdays | int(44), 1] | max -%}
+    {%- set ns = namespace(d=s_dt, cnt=0) -%}
+    {%- for _ in range(wd * 2) -%}
+      {%- if ns.cnt < wd -%}
+        {%- if ns.d.weekday() < 5 -%}{%- set ns.cnt = ns.cnt + 1 -%}{%- endif -%}
+        {%- set ns.d = ns.d + timedelta(days=1) -%}
+      {%- endif -%}
+    {%- endfor -%}
+    {%- for _ in range(3) -%}
+      {%- if ns.d.weekday() >= 5 -%}{%- set ns.d = ns.d + timedelta(days=1) -%}{%- endif -%}
+    {%- endfor -%}
+    {%- do returns(ns.d.isoformat()) -%}
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro macro_taipower_bill(kwh, start_str, next_read_str='', apply_min_charge=false, weekdays=44, dec_anchor_day=none, mode='weekdays', returns=none) -%}
+  {%- set TARIFF_VERSION = '2025-10-01' -%}
+  {%- set MIN_CHARGE = 200.0 -%}
+  {# (bi-monthly upper kWh or none, summer TWD/kWh, non-summer TWD/kWh) #}
+  {%- set TIERS = [
+    (240,  1.78, 1.78),
+    (660,  2.55, 2.26),
+    (1000, 3.80, 3.13),
+    (1400, 5.14, 4.24),
+    (2000, 6.44, 5.27),
+    (none, 8.86, 7.03)
+  ] -%}
+
+  {%- set s_dt = strptime(start_str, '%Y-%m-%d').date() -%}
+  {%- set next_fn = macro_taipower_next_read | as_function -%}
+  {%- set fallback_e = strptime(next_fn(start_str, weekdays, dec_anchor_day, mode), '%Y-%m-%d').date() -%}
+  {%- if next_read_str is string and next_read_str | length == 10 -%}
+    {%- set parsed_e = strptime(next_read_str, '%Y-%m-%d').date() -%}
+    {%- set e_dt = parsed_e if parsed_e > s_dt else fallback_e -%}
+  {%- else -%}
+    {%- set e_dt = fallback_e -%}
+  {%- endif -%}
+  {%- set total_days = (e_dt - s_dt).days -%}
+
+  {%- set d_ns = namespace(summer=0) -%}
+  {%- for yr in range(s_dt.year, e_dt.year + 1) -%}
+    {%- set jun1 = strptime('%04d-06-01' | format(yr), '%Y-%m-%d').date() -%}
+    {%- set oct1 = strptime('%04d-10-01' | format(yr), '%Y-%m-%d').date() -%}
+    {%- set ov = (([e_dt, oct1] | min) - ([s_dt, jun1] | max)).days -%}
+    {%- set d_ns.summer = d_ns.summer + ([ov, 0] | max) -%}
+  {%- endfor -%}
+  {%- set summer_days = d_ns.summer -%}
+  {%- set non_summer_days = total_days - summer_days -%}
+  {%- set s_ratio = summer_days / total_days -%}
+  {%- set ns_ratio = non_summer_days / total_days -%}
+
+  {%- set k = [kwh | float(0), 0.0] | max -%}
+  {%- set acc = namespace(
+    prev=0.0, s_cost=0.0, ns_cost=0.0,
+    s_rate=TIERS[-1][1], ns_rate=TIERS[-1][2],
+    tier=TIERS | length, next_kwh=none, done=false
+  ) -%}
+  {%- for upper, sr, nsr in TIERS -%}
+    {%- if upper is none -%}
+      {%- set seg = [k - acc.prev, 0.0] | max -%}
+      {%- set acc.s_cost = acc.s_cost + seg * sr -%}
+      {%- set acc.ns_cost = acc.ns_cost + seg * nsr -%}
+      {%- if not acc.done -%}
+        {%- set acc.s_rate = sr -%}
+        {%- set acc.ns_rate = nsr -%}
+        {%- set acc.tier = loop.index -%}
+        {%- set acc.next_kwh = none -%}
+        {%- set acc.done = true -%}
+      {%- endif -%}
+    {%- else -%}
+      {%- set seg = [[k - acc.prev, 0.0] | max, upper - acc.prev] | min -%}
+      {%- set acc.s_cost = acc.s_cost + seg * sr -%}
+      {%- set acc.ns_cost = acc.ns_cost + seg * nsr -%}
+      {%- if not acc.done and k < upper -%}
+        {%- set acc.s_rate = sr -%}
+        {%- set acc.ns_rate = nsr -%}
+        {%- set acc.tier = loop.index -%}
+        {%- set acc.next_kwh = (upper - k) | round(3) -%}
+        {%- set acc.done = true -%}
+      {%- endif -%}
+      {%- set acc.prev = upper | float -%}
+    {%- endif -%}
+  {%- endfor -%}
+
+  {%- set raw_cost = s_ratio * acc.s_cost + ns_ratio * acc.ns_cost -%}
+  {%- set bill_with_min = [raw_cost, MIN_CHARGE] | max -%}
+  {%- set bill = bill_with_min if apply_min_charge else raw_cost -%}
+  {%- set m_rate = (s_ratio * acc.s_rate + ns_ratio * acc.ns_rate) | round(4) -%}
+  {%- set eff_rate = (bill / k) | round(2) if k > 0 else (m_rate | round(2)) -%}
+  {%- set period_end = (e_dt - timedelta(days=1)).isoformat() -%}
+
+  {%- do returns({
+    'kwh': k | round(3),
+    'cost': bill | round(2),
+    'raw_cost': raw_cost | round(2),
+    'bill_with_min_charge': bill_with_min | round(2),
+    'rate': m_rate,
+    'summer_rate': acc.s_rate,
+    'non_summer_rate': acc.ns_rate,
+    'effective_rate': eff_rate,
+    'tier': acc.tier,
+    'next_tier_kwh': acc.next_kwh,
+    'cycle_start': s_dt.isoformat(),
+    'cycle_end_inclusive': period_end,
+    'next_read_date': e_dt.isoformat(),
+    'total_days': total_days,
+    'summer_days': summer_days,
+    'non_summer_days': non_summer_days,
+    'tariff_version': TARIFF_VERSION
+  }) -%}
+{%- endmacro %}

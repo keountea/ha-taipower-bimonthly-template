@@ -1,0 +1,81 @@
+# Example Home Assistant Sections view section (12-column grid)
+# Paste into a Sections dashboard view via Edit Dashboard -> Add Section -> Edit in YAML
+
+type: grid
+cards:
+  - type: heading
+    heading: Taipower Bill & Main Power
+    heading_style: title
+    icon: mdi:meter-electric-outline
+  - type: tile
+    entity: sensor.main_power_bimonthly_energy
+    name: Bimonthly Energy
+    icon: mdi:counter
+    grid_options:
+      columns: 6
+  - type: tile
+    entity: sensor.taipower_bimonthly_cost
+    name: Estimated Bimonthly Cost
+    icon: mdi:cash-multiple
+    grid_options:
+      columns: 6
+  - type: tile
+    entity: sensor.taipower_current_rate
+    name: Current Rate (NT$/kWh)
+    icon: mdi:currency-twd
+    grid_options:
+      columns: 6
+  - type: tile
+    entity: sensor.taipower_effective_rate
+    name: Average Effective Rate
+    icon: mdi:chart-line
+    grid_options:
+      columns: 6
+  - type: tile
+    entity: input_datetime.taipower_cycle_start
+    name: Cycle Start Date
+    icon: mdi:calendar-start
+    grid_options:
+      columns: 6
+  - type: tile
+    entity: input_datetime.taipower_next_read_date
+    name: Next Meter Read Date
+    icon: mdi:calendar-end
+    grid_options:
+      columns: 6
+
+  # Optional: Last Cycle Archive & Bill Reconciliation (requires archive input_* helpers)
+  - type: heading
+    heading: Last Bimonthly Bill & Archive
+    heading_style: subtitle
+    icon: mdi:history
+  - type: tile
+    entity: input_text.last_bimonthly_billing_period
+    name: Last Billing Period
+    icon: mdi:calendar-range
+    grid_options:
+      columns: 12
+  - type: tile
+    entity: input_number.last_bimonthly_energy_kwh
+    name: Monitored Energy (Last Cycle)
+    icon: mdi:lightning-bolt
+    grid_options:
+      columns: 6
+  - type: tile
+    entity: input_number.last_bimonthly_energy_cost
+    name: Monitored Cost (Last Cycle)
+    icon: mdi:currency-twd
+    grid_options:
+      columns: 6
+  - type: tile
+    entity: input_number.last_bimonthly_actual_bill_kwh
+    name: Actual Bill Energy
+    icon: mdi:file-document-check-outline
+    grid_options:
+      columns: 6
+  - type: tile
+    entity: input_number.last_bimonthly_actual_bill_cost
+    name: Actual Bill Cost
+    icon: mdi:receipt-text-check-outline
+    grid_options:
+      columns: 6
