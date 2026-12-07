@@ -1,9 +1,9 @@
 # Home Assistant — Taipower Bi-Monthly Billing Template (台電雙月電費計算範本)
 
 <!-- ha-marketplace:exclude-start -->
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=YOUR_GITHUB_USERNAME&repository=ha-taipower-bimonthly-template&category=template)
-[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FYOUR_GITHUB_USERNAME%2Fha-taipower-bimonthly-template%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Ftaipower_cycle_reset.yaml)
-[![Validate](https://github.com/YOUR_GITHUB_USERNAME/ha-taipower-bimonthly-template/actions/workflows/validate.yaml/badge.svg)](https://github.com/YOUR_GITHUB_USERNAME/ha-taipower-bimonthly-template/actions/workflows/validate.yaml)
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=keountea&repository=ha-taipower-bimonthly-template&category=template)
+[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fkeountea%2Fha-taipower-bimonthly-template%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Ftaipower_cycle_reset.yaml)
+[![Validate](https://github.com/keountea/ha-taipower-bimonthly-template/actions/workflows/validate.yaml/badge.svg)](https://github.com/keountea/ha-taipower-bimonthly-template/actions/workflows/validate.yaml)
 <!-- ha-marketplace:exclude-end -->
 
 A **zero-custom-integration**, pure native Home Assistant Jinja2 macro library (`custom_templates/taipower.jinja`) + Automation Blueprint for calculating **Taiwan Power Company (台電) residential non-TOU bi-monthly electricity bills (表燈住商・住宅用非時間電價)** from any local `utility_meter` kWh sensor.

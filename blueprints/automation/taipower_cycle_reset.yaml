@@ -8,7 +8,7 @@ blueprint:
     restarting at midnight). Requires `taipower.jinja` installed in
     `/config/custom_templates/`.
   domain: automation
-  source_url: https://github.com/YOUR_GITHUB_USERNAME/ha-taipower-bimonthly-template/blob/main/blueprints/automation/taipower_cycle_reset.yaml
+  source_url: https://github.com/keountea/ha-taipower-bimonthly-template/blob/main/blueprints/automation/taipower_cycle_reset.yaml
   homeassistant:
     min_version: "2024.11.0"
   input:
