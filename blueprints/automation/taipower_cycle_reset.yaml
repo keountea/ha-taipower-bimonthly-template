@@ -18,7 +18,7 @@ blueprint:
       input:
         energy_meter:
           name: Bi-monthly Utility Meter Sensor
-          description: Your `utility_meter` sensor (with `cycle: none`) tracking cumulative bi-monthly kWh.
+          description: "Your `utility_meter` sensor (with `cycle: none`) tracking cumulative bi-monthly kWh."
           selector:
             entity:
               domain: sensor
